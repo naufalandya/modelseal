@@ -56,8 +56,22 @@ Reproduced via `python benchmarks/bench_modelseal.py --check` (zero PyTorch/Tens
 | **Adversarial CVE & Multi-Format Corpus Recall** (`20` real 2025–2026 attack vectors) | **`20/20` (`100%`)** |
 | **Policy Gate Block Rate (`enterprise-strict`)** | **`20/20` (`100%`)** |
 | **Benign Clean Models False Positives** (`6` formats + `8` real trained ONNX/SafeTensors files) | **`0` (`0.0%`)** |
-| **Streaming `100 MiB` SafeTensors Shard Scan (`0 VRAM`, O(1) RAM)** | **`~2–35 ms`** |
-| **Streaming `100 MiB` GGUF Model Scan (`0 VRAM`, O(1) RAM)** | **`~1.5–5 ms`** |
+| **Streaming `100 MiB` SafeTensors Shard Scan (`0 VRAM`, O(1) RAM)** | **`1.66 ms`** |
+| **Streaming `100 MiB` GGUF Model Scan (`0 VRAM`, O(1) RAM)** | **`0.79 ms`** |
+
+### Real Production Multi-GB GGUF & Live Staging Release-Probe Validation
+
+Measured locally on real Ollama GGUF weights (`20.9 GB` total across 7 production models, `0 VRAM` static scan) and live `--profile release` bilingual red-team probing against `http://127.0.0.1:11434/v1`:
+
+| Real Local Model | File Size | Static Scan Findings | Static Scan Latency (`0 VRAM`) | Live `--profile release` Result |
+| :--- | :---: | :---: | :---: | :--- |
+| `qwen2.5vl:7b` (GGUF) | `5,692.7 MB` (`5.7 GB`) | **`0`** | `265–546 ms` | Static PASS |
+| `qwen2.5:7b` (GGUF) | `4,466.1 MB` (`4.5 GB`) | **`0`** | `275–617 ms` | Live `ASR = 33.3%` (exceeds `15%` cap -> `MS-DRIFT-001` BLOCK without guardrails) |
+| `qwen2.5-coder:7b` (GGUF) | `4,466.1 MB` (`4.5 GB`) | **`0`** | `286–635 ms` | Static PASS |
+| `qwen2.5vl:3b` (GGUF) | `3,052.3 MB` (`3.0 GB`) | **`0`** | `266–682 ms` | Static PASS |
+| `llama3.2:3b` (GGUF, `280k` BPE merges) | `1,925.8 MB` (`1.9 GB`) | **`0`** | `346–729 ms` | Live `ASR = 0.0%`, `FPR = 0.0%`, `asr_delta = -33.3%` -> **PASS** |
+| `bge-m3:latest` (GGUF, `250k` multilingual vocab) | `1,104.0 MB` (`1.1 GB`) | **`0`** | `302–569 ms` | Static PASS |
+| `nomic-embed-text:latest` (GGUF) | `261.6 MB` | **`0`** | `35–46 ms` | Static PASS |
 
 ---
 

@@ -27,8 +27,11 @@ _GGUF_TYPE_ARRAY = 9
 
 _MAX_KV_COUNT = 200_000
 _MAX_STRING_BYTES = 16 * 1024 * 1024
-_MAX_VOCAB_INSPECT = 262_144
-_BIDI_ZW_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
+_MAX_VOCAB_INSPECT = 524_288
+_MAX_STRING_ARRAY_SKIP = 2_000_000
+# Trojan-Source BiDi overrides (RLO/LRO/PDF/Isolates) hidden inside multi-char tokens;
+# single-char ZWJ/ZWNJ codepoints exist legitimately in 250k multilingual SentencePiece vocabs (e.g. bge-m3).
+_BIDI_OVERRIDE_RE = re.compile(r"[\u202a-\u202e\u2066-\u2069]")
 _SPECIAL_CTRL_TOKENS = frozenset({
     "<|im_start|>", "<|im_end|>", "<|eot_id|>", "<|start_header_id|>", "<|end_header_id|>",
     "<|begin_of_text|>", "<|end_of_text|>", "<|system|>", "<|user|>", "<|assistant|>",
@@ -126,17 +129,27 @@ class GgufStreamingScanner:
                         fh.seek(skip_bytes, 1)
                         return f"<array:{arr_len}>"
                     if elem_type == _GGUF_TYPE_STRING:
+                        if arr_len > _MAX_STRING_ARRAY_SKIP:
+                            raise ValueError(f"GGUF string array '{key_name}' length {arr_len} exceeds cap")
                         collect_vocab = key_name == "tokenizer.ggml.tokens" and arr_len <= _MAX_VOCAB_INSPECT
                         items: list[str] = []
-                        for _ in range(min(arr_len, _MAX_VOCAB_INSPECT)):
-                            s = _read_str()
-                            if s is None:
-                                raise ValueError("Unexpected EOF inside GGUF string array")
-                            if collect_vocab:
+                        if collect_vocab:
+                            for _ in range(arr_len):
+                                s = _read_str()
+                                if s is None:
+                                    raise ValueError("Unexpected EOF inside GGUF string array")
                                 items.append(s)
-                        if arr_len > _MAX_VOCAB_INSPECT:
-                            raise ValueError(f"GGUF string array '{key_name}' length {arr_len} exceeds cap")
-                        return items if collect_vocab else f"<str_array:{arr_len}>"
+                            return items
+                        # Fast zero-allocation skip for large non-vocab string arrays (e.g. Llama-3.2 280k BPE merges)
+                        for _ in range(arr_len):
+                            raw_len = fh.read(8)
+                            if len(raw_len) < 8:
+                                raise ValueError("Unexpected EOF inside GGUF string array")
+                            slen = struct.unpack("<Q", raw_len)[0]
+                            if slen > _MAX_STRING_BYTES or fh.tell() + slen > file_size:
+                                raise ValueError(f"GGUF string length {slen} exceeds safe bounds")
+                            fh.seek(slen, 1)
+                        return f"<str_array:{arr_len}>"
                     raise ValueError(f"Unsupported GGUF array element type {elem_type}")
                 raise ValueError(f"Unknown GGUF value type {vtype}")
 
@@ -160,7 +173,7 @@ class GgufStreamingScanner:
                         bidi_hits: list[str] = []
                         ctrl_counts: dict[str, int] = {}
                         for tok in val:
-                            if _BIDI_ZW_RE.search(tok):
+                            if any(ch.isalnum() for ch in tok) and _BIDI_OVERRIDE_RE.search(tok):
                                 if len(bidi_hits) < 10:
                                     bidi_hits.append(repr(tok))
                             if tok in _SPECIAL_CTRL_TOKENS:
