@@ -52,6 +52,7 @@ class ModelFormat(str, Enum):
     HF_TOKENIZER_CONFIG = "hf_tokenizer_config"
     HF_TOKENIZER_JSON = "hf_tokenizer_json"
     LORA_ADAPTER_CONFIG = "lora_adapter_config"
+    DATASET_JSONL = "dataset_jsonl"
     JINJA_TEMPLATE = "jinja_template"
     PYTHON_SOURCE = "python_source"
     JSON_GENERIC = "json_generic"

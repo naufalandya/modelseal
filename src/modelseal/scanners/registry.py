@@ -13,6 +13,7 @@ from modelseal.scanners.keras_ml_scanners import KerasScanner, NumpyScanner, Sko
 from modelseal.scanners.pickle_vm import PickleVMScanner
 from modelseal.scanners.protobuf_scanners import OnnxScanner, TensorFlowSavedModelScanner
 from modelseal.scanners.safetensors_scanner import SafeTensorsAndLoRAScanner
+from modelseal.scanners.tokenizer_and_dataset_scanners import DatasetPoisonScanner, TokenizerJsonScanner
 
 
 @dataclass(frozen=True)
@@ -66,6 +67,8 @@ def default_format_scanners() -> tuple[FormatScannerPort, ...]:
         SkopsScanner(),
         TfliteScanner(),
         HfBundleCodeAndTemplateScanner(),
+        TokenizerJsonScanner(),
+        DatasetPoisonScanner(),
     )
 
 

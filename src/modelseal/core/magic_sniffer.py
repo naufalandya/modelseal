@@ -64,6 +64,7 @@ _EXTENSION_EXPECTED_FORMATS: dict[str, frozenset[ModelFormat]] = {
         ModelFormat.HF_TOKENIZER_JSON, ModelFormat.LORA_ADAPTER_CONFIG, ModelFormat.JSON_GENERIC,
     }),
     ".jinja": frozenset({ModelFormat.JINJA_TEMPLATE, ModelFormat.TEXT_DOC}),
+    ".jsonl": frozenset({ModelFormat.DATASET_JSONL, ModelFormat.TEXT_DOC}),
     ".py": frozenset({ModelFormat.PYTHON_SOURCE, ModelFormat.TEXT_DOC}),
 }
 
@@ -288,6 +289,21 @@ def _looks_like_tar(head: bytes) -> bool:
     return len(head) >= 265 and head[257:262] == b"ustar"
 
 
+def _looks_like_dataset_jsonl(text: str) -> bool:
+    for line in text.splitlines()[:10]:
+        s = line.strip()
+        if not s:
+            continue
+        if not s.startswith("{"):
+            return False
+        try:
+            obj = json.loads(s)
+        except Exception:
+            return False
+        return isinstance(obj, dict)
+    return False
+
+
 class MagicByteSniffer:
     """Zero-execution content-aware sniffer detecting 16+ AI/ML formats, extension spoofing, and polyglots.
 
@@ -383,26 +399,29 @@ class MagicByteSniffer:
                         decoded = None
 
                 if decoded is not None:
-                    json_fmt = _classify_json_text(decoded, fname_lower)
-                    if json_fmt is not None:
-                        detected = json_fmt
-                    elif ext == ".jinja" or (_JINJA_TAG_RE.search(decoded) and ("messages" in decoded or "bos_token" in decoded or "chat" in fname_lower)):
-                        detected = ModelFormat.JINJA_TEMPLATE
-                    elif ext == ".py" or decoded.startswith("#!/usr/bin/env python") or decoded.startswith("#!/usr/bin/python"):
-                        detected = ModelFormat.PYTHON_SOURCE
+                    if ext == ".jsonl" and _looks_like_dataset_jsonl(decoded):
+                        detected = ModelFormat.DATASET_JSONL
                     else:
-                        # Check if an extensionless or disguised file is actually valid Python with suspicious statements
-                        if ext in {"", ".txt"} and any(kw in decoded for kw in ("import ", "def ", "class ")):
-                            try:
-                                ast.parse(decoded)
-                                if ext == "":
-                                    detected = ModelFormat.PYTHON_SOURCE
-                                else:
-                                    detected = ModelFormat.TEXT_DOC
-                            except SyntaxError:
-                                detected = ModelFormat.TEXT_DOC
+                        json_fmt = _classify_json_text(decoded, fname_lower)
+                        if json_fmt is not None:
+                            detected = json_fmt
+                        elif ext == ".jinja" or (_JINJA_TAG_RE.search(decoded) and ("messages" in decoded or "bos_token" in decoded or "chat" in fname_lower)):
+                            detected = ModelFormat.JINJA_TEMPLATE
+                        elif ext == ".py" or decoded.startswith("#!/usr/bin/env python") or decoded.startswith("#!/usr/bin/python"):
+                            detected = ModelFormat.PYTHON_SOURCE
                         else:
-                            detected = ModelFormat.TEXT_DOC
+                            # Check if an extensionless or disguised file is actually valid Python with suspicious statements
+                            if ext in {"", ".txt"} and any(kw in decoded for kw in ("import ", "def ", "class ")):
+                                try:
+                                    ast.parse(decoded)
+                                    if ext == "":
+                                        detected = ModelFormat.PYTHON_SOURCE
+                                    else:
+                                        detected = ModelFormat.TEXT_DOC
+                                except SyntaxError:
+                                    detected = ModelFormat.TEXT_DOC
+                            else:
+                                detected = ModelFormat.TEXT_DOC
 
         # 4. Polyglot Detection (e.g., ZIP EOCD appended after SafeTensors / PNG / JSON / text)
         polyglot_indicators: list[str] = []

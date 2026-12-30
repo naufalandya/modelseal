@@ -51,6 +51,7 @@ from modelseal.scanners.pickle_vm import PickleVMScanner, inspect_pickle_bytes
 from modelseal.scanners.protobuf_scanners import OnnxScanner, TensorFlowSavedModelScanner
 from modelseal.scanners.registry import ScanReport, StaticScanEngine, default_format_scanners
 from modelseal.scanners.safetensors_scanner import SafeTensorsAndLoRAScanner
+from modelseal.scanners.tokenizer_and_dataset_scanners import DatasetPoisonScanner, TokenizerJsonScanner
 
 __version__ = "0.1.0"
 
@@ -68,6 +69,7 @@ __all__ = [
     "BundleInventory",
     "BundleKind",
     "BundleWalkConfig",
+    "DatasetPoisonScanner",
     "DynamicSafetyDriftProber",
     "DynamicSafetyReport",
     "FileDigest",
@@ -102,6 +104,7 @@ __all__ = [
     "StreamingMerkleHasher",
     "TensorFlowSavedModelScanner",
     "TfliteScanner",
+    "TokenizerJsonScanner",
     "default_format_scanners",
     "detect_bundle_license",
     "dump_policy_yaml",

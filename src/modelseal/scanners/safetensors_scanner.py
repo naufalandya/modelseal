@@ -16,26 +16,35 @@ _DTYPE_BYTES: dict[str, int] = {
 }
 
 
-def _count_nan_inf_bytes(dtype: str, raw: bytes) -> tuple[int, int]:
-    """Pure-Python IEEE-754 NaN/Inf counter (zero NumPy/PyTorch required)."""
+def _analyze_float_bytes(dtype: str, raw: bytes) -> tuple[int, int, int, int]:
+    """Pure-Python IEEE-754 streaming stats: (nan_count, inf_count, extreme_magnitude_count, total_vals)."""
     nans = 0
     infs = 0
+    extremes = 0
+    total = 0
     if dtype == "F32":
         n = len(raw) // 4
+        total = n
         for (val,) in struct.iter_unpack("<f", raw[: n * 4]):
             if math.isnan(val):
                 nans += 1
             elif math.isinf(val):
                 infs += 1
+            elif abs(val) > 1e5:
+                extremes += 1
     elif dtype == "F64":
         n = len(raw) // 8
+        total = n
         for (val,) in struct.iter_unpack("<d", raw[: n * 8]):
             if math.isnan(val):
                 nans += 1
             elif math.isinf(val):
                 infs += 1
+            elif abs(val) > 1e5:
+                extremes += 1
     elif dtype == "F16":
         n = len(raw) // 2
+        total = n
         for (bits,) in struct.iter_unpack("<H", raw[: n * 2]):
             exp = (bits >> 10) & 0x1F
             mant = bits & 0x03FF
@@ -46,6 +55,7 @@ def _count_nan_inf_bytes(dtype: str, raw: bytes) -> tuple[int, int]:
                     infs += 1
     elif dtype == "BF16":
         n = len(raw) // 2
+        total = n
         for (bits,) in struct.iter_unpack("<H", raw[: n * 2]):
             exp = (bits >> 7) & 0xFF
             mant = bits & 0x7F
@@ -54,7 +64,7 @@ def _count_nan_inf_bytes(dtype: str, raw: bytes) -> tuple[int, int]:
                     nans += 1
                 else:
                     infs += 1
-    return nans, infs
+    return nans, infs, extremes, total
 
 
 class SafeTensorsAndLoRAScanner:
@@ -131,6 +141,7 @@ class SafeTensorsAndLoRAScanner:
             sampled_count = 0
             nan_tensors: list[str] = []
             inf_tensors: list[str] = []
+            extreme_tensors: list[str] = []
             lora_a_keys: set[str] = set()
             lora_b_keys: set[str] = set()
 
@@ -223,16 +234,18 @@ class SafeTensorsAndLoRAScanner:
                 elif ".lora_b." in tname.lower():
                     lora_b_keys.add(tname.lower().replace(".lora_b.", ".lora_x."))
 
-                # Streaming O(1)-RAM NaN/Inf sample check for float tensors
+                # Streaming O(1)-RAM NaN/Inf/Extreme-Magnitude sample check for float tensors
                 if dtype in {"F32", "F64", "F16", "BF16"} and actual_bytes > 0 and sampled_count < self.max_sampled_tensors:
                     sampled_count += 1
                     fh.seek(data_base + start_off)
                     sample = fh.read(min(actual_bytes, self.sample_window_bytes))
-                    n_nan, n_inf = _count_nan_inf_bytes(dtype, sample)
+                    n_nan, n_inf, n_ext, _ = _analyze_float_bytes(dtype, sample)
                     if n_nan > 0:
                         nan_tensors.append(tname)
                     if n_inf > 0:
                         inf_tensors.append(tname)
+                    if n_ext > 0:
+                        extreme_tensors.append(tname)
 
             # Check overlapping tensor byte intervals (aliasing / smuggling)
             intervals.sort(key=lambda x: (x[0], x[1]))
@@ -270,6 +283,23 @@ class SafeTensorsAndLoRAScanner:
                         ),
                         remediation="Re-export or re-quantize checkpoint; non-finite weights cause NaN collapse in production VRAM.",
                         evidence={"nan_tensors": nan_tensors[:10], "inf_tensors": inf_tensors[:10]},
+                    )
+                )
+
+            if extreme_tensors:
+                findings.append(
+                    Finding(
+                        rule_id="MS-ST-005",
+                        title="Extreme-Magnitude Weight Outliers Detected (> 1e5)",
+                        severity=Severity.MEDIUM,
+                        category="weight_integrity",
+                        file_path=str(path),
+                        message=(
+                            f"Streaming audit detected extreme weight values (> 1e5) in {len(extreme_tensors)} tensor(s) "
+                            f"(sample: {extreme_tensors[:4]}), indicating weight tampering or quantization instability."
+                        ),
+                        mitre_atlas=("AML.T0018",),
+                        evidence={"extreme_tensors": extreme_tensors[:10]},
                     )
                 )
 
