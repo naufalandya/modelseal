@@ -1,0 +1,43 @@
+# Example GitHub Actions workflow using ModelSeal as a pre-deployment AI Model Admission Gate
+# Copy into your model repository at `.github/workflows/model-admission-gate.yml`
+name: AI Model Pre-Deployment Gate
+
+on:
+  pull_request:
+    paths:
+      - "models/**"
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  model-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run ModelSeal Static & Policy Gate (0 VRAM)
+        uses: naufalandya/modelseal@main
+        with:
+          target: ./models/candidate
+          policy: enterprise-strict
+          profile: fast
+          sarif-output: modelseal.sarif
+          mlbom-output: modelseal-mlbom.cdx.json
+          markdown-output: modelseal-summary.md
+
+      - name: Upload SARIF 2.1.0 to GitHub Code Scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: modelseal.sarif
+
+      - name: Upload CycloneDX 1.6 ML-BOM Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cyclonedx-mlbom
+          path: modelseal-mlbom.cdx.json

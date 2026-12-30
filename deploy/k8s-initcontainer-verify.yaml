@@ -1,0 +1,48 @@
+# Production Kubernetes Pod template enforcing cryptographic ModelSeal verification
+# BEFORE the serving engine (vLLM / SGLang / Triton) is allowed to mount weights into GPU VRAM.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: vllm-verified-serving
+  labels:
+    app: llm-serving
+spec:
+  initContainers:
+    - name: modelseal-pre-mount-gate
+      image: python:3.12-slim
+      command:
+        - /bin/sh
+        - -c
+        - |
+          pip install --no-cache-dir modelseal &&
+          modelseal verify /models/current /models/model_passport.intoto.json \
+            --public-key /etc/modelseal/prod.pub.pem \
+            --policy /etc/modelseal/policy.yaml \
+            --enforce-policy \
+            --max-age-hours 720
+      securityContext:
+        runAsNonRoot: true
+        readOnlyRootFilesystem: false
+        allowPrivilegeEscalation: false
+      volumeMounts:
+        - name: model-weights
+          mountPath: /models
+          readOnly: true
+        - name: modelseal-trust
+          mountPath: /etc/modelseal
+          readOnly: true
+  containers:
+    - name: vllm-server
+      image: vllm/vllm-openai:latest
+      args: ["--model", "/models/current", "--port", "8000"]
+      volumeMounts:
+        - name: model-weights
+          mountPath: /models
+          readOnly: true
+  volumes:
+    - name: model-weights
+      persistentVolumeClaim:
+        claimName: approved-models-pvc
+    - name: modelseal-trust
+      configMap:
+        name: modelseal-prod-trust

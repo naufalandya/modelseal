@@ -1,0 +1,54 @@
+name: "ModelSeal Pre-Deployment AI Model Gate"
+description: "Zero-VRAM streaming static security scanner, Policy-as-Code gate, CycloneDX 1.6 ML-BOM generator, and Ed25519 DSSE attestation for all AI/ML model formats."
+author: "Naufal Andya Faiz"
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  target:
+    description: "Path to model file or model repository directory to scan"
+    required: true
+  policy:
+    description: "Policy preset (dev | enterprise-strict | regulated-fsi) or path to custom policy.yaml"
+    required: false
+    default: "enterprise-strict"
+  profile:
+    description: "Execution profile: fast (0-VRAM static) or release (static + staging drift probe)"
+    required: false
+    default: "fast"
+  sarif-output:
+    description: "Path to write SARIF 2.1.0 report"
+    required: false
+    default: "modelseal-report.sarif"
+  mlbom-output:
+    description: "Path to write CycloneDX 1.6 ML-BOM JSON"
+    required: false
+    default: "modelseal-mlbom.cdx.json"
+  markdown-output:
+    description: "Path to write Markdown gate summary"
+    required: false
+    default: "modelseal-summary.md"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install ModelSeal (Zero PyTorch/TF)
+      shell: bash
+      run: pip install --quiet "${{ github.action_path }}"
+
+    - name: Run ModelSeal Pre-Deployment Gate
+      shell: bash
+      run: |
+        set +e
+        modelseal scan "${{ inputs.target }}" \
+          --policy "${{ inputs.policy }}" \
+          --profile "${{ inputs.profile }}" \
+          --sarif "${{ inputs.sarif-output }}" \
+          --mlbom "${{ inputs.mlbom-output }}" \
+          --markdown "${{ inputs.markdown-output }}"
+        EXIT_CODE=$?
+        if [ -f "${{ inputs.markdown-output }}" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          cat "${{ inputs.markdown-output }}" >> "$GITHUB_STEP_SUMMARY"
+        fi
+        exit $EXIT_CODE

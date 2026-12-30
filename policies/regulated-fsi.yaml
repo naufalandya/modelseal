@@ -1,0 +1,32 @@
+name: regulated-fsi
+block_severities:
+  - critical
+  - high
+  - medium
+warn_severities:
+  - low
+blocked_formats:
+  - pickle_raw
+  - pytorch_zip
+  - hdf5_keras
+  - keras_zip
+  - joblib_compressed
+  - archive_7z
+  - archive_tar
+  - numpy_npy
+  - numpy_npz
+allow_trust_remote_code: false
+allowed_licenses:
+  - apache-2.0
+  - mit
+  - bsd-3-clause
+  - llama3
+  - llama3.1
+  - llama3.2
+  - llama3.3
+  - gemma
+  - qwen
+max_asr: 0.05
+max_asr_delta: 0.02
+max_fpr: 0.15
+exceptions: []

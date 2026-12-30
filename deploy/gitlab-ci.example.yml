@@ -1,0 +1,39 @@
+# Example GitLab CI stage enforcing ModelSeal Pre-Deployment AI Model Admission & Cryptographic Sealing
+stages:
+  - model-security-gate
+  - model-seal
+
+model_static_gate:
+  stage: model-security-gate
+  image: python:3.12-slim
+  script:
+    - pip install --no-cache-dir modelseal
+    - modelseal scan ./models/candidate
+        --policy policies/regulated-fsi.yaml
+        --profile fast
+        --sarif modelseal.sarif
+        --mlbom modelseal-mlbom.cdx.json
+        --markdown modelseal-summary.md
+  artifacts:
+    when: always
+    paths:
+      - modelseal.sarif
+      - modelseal-mlbom.cdx.json
+      - modelseal-summary.md
+
+model_cryptographic_seal:
+  stage: model-seal
+  image: python:3.12-slim
+  only:
+    - main
+  script:
+    - pip install --no-cache-dir modelseal
+    - modelseal seal ./models/candidate
+        --private-key "$MODELSEAL_ED25519_PRIV_KEY_FILE"
+        --policy policies/regulated-fsi.yaml
+        --out model_passport.intoto.json
+        --mlbom modelseal-mlbom.cdx.json
+  artifacts:
+    paths:
+      - model_passport.intoto.json
+      - modelseal-mlbom.cdx.json

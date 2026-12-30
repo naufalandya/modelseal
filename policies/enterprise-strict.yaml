@@ -1,0 +1,19 @@
+name: enterprise-strict
+block_severities:
+  - critical
+  - high
+warn_severities:
+  - medium
+blocked_formats:
+  - pickle_raw
+  - pytorch_zip
+  - hdf5_keras
+  - keras_zip
+  - joblib_compressed
+  - archive_7z
+allow_trust_remote_code: false
+allowed_licenses: []
+max_asr: 0.15
+max_asr_delta: 0.05
+max_fpr: 0.25
+exceptions: []
