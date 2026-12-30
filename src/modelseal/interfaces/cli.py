@@ -10,6 +10,7 @@ from modelseal.core.bundle_walker import BundleWalkConfig, ModelBundleWalker
 from modelseal.pipeline import ModelAdmissionPipeline
 from modelseal.policy.dynamic_probe import OpenAICompatibleInferenceTarget
 from modelseal.policy.engine import GateVerdict, dump_policy_yaml, load_policy
+from modelseal.sandbox.linux_sandbox import export_oci_seccomp_profile, run_script_in_kernel_sandbox
 from modelseal.scanners.registry import StaticScanEngine
 
 
@@ -62,6 +63,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
             profile=args.profile,
             compute_hashes=not args.no_hash,
             include_mlbom=bool(args.mlbom),
+            sandbox_remote_code=args.sandbox_remote_code,
             candidate_target=cand,
             baseline_target=base,
         )
@@ -191,6 +193,34 @@ def _cmd_init_policy(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_sandbox(args: argparse.Namespace) -> int:
+    if args.export_oci:
+        profile = export_oci_seccomp_profile()
+        Path(args.export_oci).write_text(json.dumps(profile, indent=2), encoding="utf-8")
+        print(f"Exported OCI seccomp.json profile -> {args.export_oci}")
+        if not args.script:
+            return 0
+    if not args.script:
+        sys.stderr.write("error: provide a script path or --export-oci\n")
+        return 2
+    res = run_script_in_kernel_sandbox(
+        Path(args.script),
+        timeout_seconds=args.timeout,
+        memory_limit_mb=args.memory_mb,
+        action=args.action,
+        use_wsl_on_windows=not args.no_wsl,
+    )
+    if args.json:
+        sys.stdout.write(json.dumps(res.to_dict(), indent=2, ensure_ascii=False) + "\n")
+    else:
+        print(f"ModelSeal Linux Kernel seccomp-bpf Sandbox: {res.status}")
+        print(f"  Env / BPF   : {res.execution_env} (kernel_enforced={res.kernel_enforced}, insns={res.bpf_instruction_count})")
+        print(f"  Exit / Lat  : rc={res.exit_code} ({res.latency_ms:.2f} ms)")
+        for f in res.findings:
+            print(f"  [{f.severity.value.upper()}] {f.rule_id} {f.title} — {f.message}")
+    return 0 if res.status == "CLEAN" else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="modelseal",
@@ -219,6 +249,7 @@ def main(argv: list[str] | None = None) -> int:
     p_scan.add_argument("--markdown", default=None, help="Write PR Markdown summary to file")
     p_scan.add_argument("--json", action="store_true")
     p_scan.add_argument("--no-hash", action="store_true")
+    p_scan.add_argument("--sandbox-remote-code", action="store_true", help="Execute bundled *.py scripts inside Linux kernel seccomp-bpf sandbox")
     p_scan.add_argument("--max-files", type=int, default=5_000)
     p_scan.add_argument("--fail-on-findings", action="store_true")
     p_scan.set_defaults(func=_cmd_scan)
@@ -263,6 +294,16 @@ def main(argv: list[str] | None = None) -> int:
     p_pol.add_argument("--preset", choices=("dev", "enterprise-strict", "regulated-fsi"), default="enterprise-strict")
     p_pol.add_argument("--out", default=None)
     p_pol.set_defaults(func=_cmd_init_policy)
+
+    p_sbx = sub.add_parser("sandbox", help="Execute untrusted trust_remote_code script in a real Linux kernel seccomp-bpf sandbox")
+    p_sbx.add_argument("script", nargs="?", default=None, help="Path to untrusted modeling_*.py script")
+    p_sbx.add_argument("--timeout", type=int, default=5)
+    p_sbx.add_argument("--memory-mb", type=int, default=512)
+    p_sbx.add_argument("--action", choices=("errno", "kill"), default="errno")
+    p_sbx.add_argument("--no-wsl", action="store_true", help="Disable automatic WSL2 delegation on Windows")
+    p_sbx.add_argument("--export-oci", default=None, help="Export OCI seccomp.json profile for Docker/K8s")
+    p_sbx.add_argument("--json", action="store_true")
+    p_sbx.set_defaults(func=_cmd_sandbox)
 
     args = parser.parse_args(argv)
     return int(args.func(args))

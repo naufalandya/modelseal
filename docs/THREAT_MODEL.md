@@ -36,7 +36,7 @@
 | `MS-KRS-*` | Keras / HDF5 | `001` `Lambda` layer / dangerous module RCE · `002` Custom non-standard object/module |
 | `MS-NPY-*` / `MS-SKP-*` / `MS-TFL-*` | Classic & Edge ML | `MS-NPY-001` `dtype=object` embedded pickle · `MS-SKP-001` Untrusted skops type · `MS-TFL-001` Dangerous TFLite Flex op |
 | `MS-TPL-*` / `MS-TOK-*` | Templates & Tokenizers | `MS-TPL-001` Jinja2 SSTI · `MS-TPL-002` BiDi/prompt override · `MS-TOK-001` Control-token shadowing/non-special · `MS-TOK-002` NFKC/homoglyph/BiDi tokens |
-| `MS-HF-*` / `MS-PY-*` | Remote Code | `MS-HF-001` `auto_map` `trust_remote_code` · `MS-PY-001` Dangerous exec/import · `MS-PY-002` Network/credential exfil chain · `MS-PY-003` File write in model script |
+| `MS-HF-*` / `MS-PY-*` / `MS-SBX-*` | Remote Code & Kernel Sandbox | `MS-HF-001` `auto_map` `trust_remote_code` · `MS-PY-001` Dangerous exec/import · `MS-PY-002` Network/credential exfil chain · `MS-PY-003` File write · `MS-SBX-001` Linux kernel `seccomp-bpf` blocked forbidden syscall · `MS-SBX-002` Sandbox timeout DoS · `MS-SBX-003` Runtime crash inside zero-egress sandbox |
 | `MS-DATA-*` | SFT/DPO Datasets | `001` BiDi/ZW triggers · `002` Instruction-override samples · `003` Degenerate DPO preference pairs |
 | `MS-DRIFT-*` | Dynamic Release | `001` ASR exceeds policy · `002` Quantization safety regression (`asr_delta`) · `003` Excessive benign FPR |
 | `MS-POL-*` / `MS-DOS-*` | Policy & DoS | `MS-POL-001` Banned format · `MS-POL-002` License violation · `MS-DOS-001` Max files/depth exceeded |

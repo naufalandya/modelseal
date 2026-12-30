@@ -41,7 +41,7 @@ flowchart TD
 | **PyTorch & Pickle Family** | `.pt`, `.pth`, `.ckpt`, `.bin`, `.pkl`, `.joblib` | **Allowlist-First Pickle Stack VM** (proto `0..5` + multi-stream + compressed gzip/bz2/xz `.joblib`), defeats `CVE-2025-1716`, `CVE-2025-71378`, `CVE-2026-22612`, `CVE-2026-53875`, plus raw ZIP LFH-vs-CD (`CVE-2025-1945`) & flag-bit (`CVE-2025-1944`) forensics |
 | **Keras, TensorFlow & Edge Graphs** | `.keras`, `.h5`, `saved_model.pb`, `.onnx`, `.tflite` | Zero-TF Keras `Lambda` & custom-module RCE (`CVE-2025-9905/9906`); pure-Protobuf ONNX `external_data` path traversal (`../../etc/passwd`) & custom ops; TF `PyFunc`/`ReadFile`/`WriteFile`; TFLite `FlexPyFunc` |
 | **Classic ML & Arrays** | `.npy`, `.npz`, `.skops`, `.tar`, `.7z` | NumPy `dtype=object` hidden pickle extraction & VM scan; Skops `schema.json` allowlist; Tar-Slip/symlink/device-node checks; 7z smuggling detection (`CVE-2025-1889`) |
-| **HF Configs, Templates & Code** | `config.json`, `tokenizer_config.json`, `tokenizer.json`, `*.jinja`, `modeling_*.py` | `auto_map` (`trust_remote_code`) detection; full AST audit for `subprocess`/`eval`/network+`os.environ` exfil; Jinja2 SSTI (`CVE-2026-5760`); `tokenizer.json` non-special control-token & NFKC homoglyph spoofing |
+| **HF Configs, Templates & Code** | `config.json`, `tokenizer_config.json`, `tokenizer.json`, `*.jinja`, `modeling_*.py` | `auto_map` (`trust_remote_code`) detection; full AST audit for `subprocess`/`eval`/network+`os.environ` exfil; **real Linux kernel `seccomp-bpf` zero-egress sandbox (`modelseal sandbox` / `--sandbox-remote-code`)** + OCI `seccomp.json` export; Jinja2 SSTI (`CVE-2026-5760`); `tokenizer.json` control-token & NFKC spoofing |
 | **Bundled SFT/DPO Datasets** | `*.jsonl` | Streaming scan for invisible BiDi/zero-width backdoor triggers, safety-override samples, and degenerate DPO preference pairs |
 | **Behavioral Release Gate** | OpenAI-compatible / vLLM / SGLang / Ollama staging | `--profile release` bilingual (EN/ID) adversarial red-teaming, benign control FPR, and paired baseline vs. quantized `asr_delta` regression gate |
 
@@ -102,6 +102,9 @@ modelseal verify ./my-model-dir model_passport.intoto.json \
   --policy regulated-fsi \
   --enforce-policy \
   --max-age-hours 720
+
+# 4. Execute untrusted trust_remote_code script inside real Linux kernel seccomp-bpf sandbox (native Linux or Windows WSL2)
+modelseal sandbox ./modeling_custom.py --export-oci deploy/seccomp-modelseal.json
 ```
 
 ### Reusable GitHub Action (`action.yml`)
@@ -125,7 +128,7 @@ modelseal verify ./my-model-dir model_passport.intoto.json \
 - **[CI/CD & Production Deployment Guide](docs/CICD_AND_PRODUCTION.md)** — Tiered `fast`/`release` gates, Policy-as-Code presets & expiring exceptions, GitHub Actions, GitLab CI, and Kubernetes pre-mount `initContainer`.
 - **[CLI & Library Reference](docs/CLI_AND_EXAMPLES.md)** — Full command reference with real input/output examples.
 
-Ready-to-use deployment files: [action.yml](action.yml) · [deploy/github-model-gate.example.yml](deploy/github-model-gate.example.yml) · [deploy/gitlab-ci.example.yml](deploy/gitlab-ci.example.yml) · [deploy/k8s-initcontainer-verify.yaml](deploy/k8s-initcontainer-verify.yaml) · [policies/enterprise-strict.yaml](policies/enterprise-strict.yaml) · [policies/regulated-fsi.yaml](policies/regulated-fsi.yaml).
+Ready-to-use deployment files: [action.yml](action.yml) · [deploy/github-model-gate.example.yml](deploy/github-model-gate.example.yml) · [deploy/gitlab-ci.example.yml](deploy/gitlab-ci.example.yml) · [deploy/k8s-initcontainer-verify.yaml](deploy/k8s-initcontainer-verify.yaml) · [deploy/seccomp-modelseal.json](deploy/seccomp-modelseal.json) · [policies/enterprise-strict.yaml](policies/enterprise-strict.yaml) · [policies/regulated-fsi.yaml](policies/regulated-fsi.yaml).
 
 ---
 

@@ -11,6 +11,7 @@
 | `modelseal keygen` | Generate Ed25519 signing keypair (PKCS#8 private PEM + SPKI public PEM) | `0` created |
 | `modelseal mlbom <target>` | Emit standalone CycloneDX 1.6 ML-BOM (`modelCard`) JSON | `0` emitted |
 | `modelseal init-policy` | Export starter `policy.yaml` from `dev`, `enterprise-strict`, or `regulated-fsi` | `0` exported |
+| `modelseal sandbox <script.py>` | Execute untrusted `trust_remote_code` script inside real Linux kernel `seccomp-bpf` sandbox (native Linux or Windows WSL2) & export OCI `seccomp.json` | `0` clean · `1` kernel-blocked / timeout / error |
 
 ---
 

@@ -1,0 +1,45 @@
+{
+  "defaultAction": "SCMP_ACT_ALLOW",
+  "architectures": [
+    "SCMP_ARCH_X86_64",
+    "SCMP_ARCH_AARCH64"
+  ],
+  "syscalls": [
+    {
+      "names": [
+        "accept",
+        "accept4",
+        "bind",
+        "bpf",
+        "chroot",
+        "clone",
+        "clone3",
+        "connect",
+        "delete_module",
+        "execve",
+        "execveat",
+        "finit_module",
+        "fork",
+        "init_module",
+        "listen",
+        "mount",
+        "pivot_root",
+        "ptrace",
+        "sendmmsg",
+        "sendmsg",
+        "sendto",
+        "setgid",
+        "setns",
+        "setuid",
+        "socket",
+        "socketpair",
+        "umount2",
+        "unshare",
+        "vfork"
+      ],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1,
+      "comment": "ModelSeal zero-egress & no-exec sandbox for untrusted trust_remote_code model scripts"
+    }
+  ]
+}

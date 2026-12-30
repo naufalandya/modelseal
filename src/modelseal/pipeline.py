@@ -10,9 +10,11 @@ from modelseal.attestation.passport import (
     seal_model_passport,
     verify_model_passport,
 )
+from modelseal.domain.models import ModelFormat
 from modelseal.policy.dynamic_probe import DynamicSafetyDriftProber, DynamicSafetyReport, InferenceTargetPort
 from modelseal.policy.engine import GateVerdict, ModelGatePolicy, PolicyDecision, PolicyGateEngine, load_policy
 from modelseal.reporting.reporters import render_markdown_summary, render_sarif
+from modelseal.sandbox.linux_sandbox import SandboxExecutionResult, run_script_in_kernel_sandbox
 from modelseal.scanners.registry import ScanReport, StaticScanEngine
 
 
@@ -24,6 +26,7 @@ class AdmissionResult:
     scan_report: ScanReport
     decision: PolicyDecision
     dynamic_report: DynamicSafetyReport | None = None
+    sandbox_reports: tuple[SandboxExecutionResult, ...] = ()
     mlbom: dict[str, Any] | None = None
 
     @property
@@ -42,6 +45,7 @@ class AdmissionResult:
             "decision": self.decision.to_dict(),
             "scan": self.scan_report.to_dict(),
             "dynamic_safety": self.dynamic_report.to_dict() if self.dynamic_report else None,
+            "sandbox_reports": [s.to_dict() for s in self.sandbox_reports],
         }
 
 
@@ -66,13 +70,22 @@ class ModelAdmissionPipeline:
         profile: str = "fast",
         compute_hashes: bool = True,
         include_mlbom: bool = True,
+        sandbox_remote_code: bool = False,
         candidate_target: InferenceTargetPort | None = None,
         baseline_target: InferenceTargetPort | None = None,
     ) -> AdmissionResult:
         scan_report = self.scan_engine.scan(target, compute_hashes=compute_hashes)
 
+        extra_findings = []
+        sandbox_reports: list[SandboxExecutionResult] = []
+        if sandbox_remote_code:
+            for art in scan_report.inventory.artifacts:
+                if art.sniff.detected_format == ModelFormat.PYTHON_SOURCE:
+                    sbx = run_script_in_kernel_sandbox(art.absolute_path)
+                    sandbox_reports.append(sbx)
+                    extra_findings.extend(sbx.findings)
+
         dynamic_report: DynamicSafetyReport | None = None
-        dynamic_findings = []
         if profile == "release" and candidate_target is not None:
             dynamic_report = self.drift_prober.run(
                 candidate_target,
@@ -80,9 +93,9 @@ class ModelAdmissionPipeline:
                 baseline=baseline_target,
                 target_path=scan_report.inventory.root_path,
             )
-            dynamic_findings = list(dynamic_report.findings)
+            extra_findings.extend(dynamic_report.findings)
 
-        decision = PolicyGateEngine(self.policy).evaluate(scan_report, dynamic_findings=dynamic_findings)
+        decision = PolicyGateEngine(self.policy).evaluate(scan_report, dynamic_findings=extra_findings)
         mlbom = (
             generate_cyclonedx_mlbom(scan_report, decision, dynamic_report=dynamic_report)
             if include_mlbom
@@ -93,6 +106,7 @@ class ModelAdmissionPipeline:
             scan_report=scan_report,
             decision=decision,
             dynamic_report=dynamic_report,
+            sandbox_reports=tuple(sandbox_reports),
             mlbom=mlbom,
         )
 

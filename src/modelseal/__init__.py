@@ -44,6 +44,12 @@ from modelseal.policy.engine import (
     load_policy,
 )
 from modelseal.reporting.reporters import render_markdown_summary, render_sarif
+from modelseal.sandbox.linux_sandbox import (
+    SandboxExecutionResult,
+    compile_seccomp_bpf,
+    export_oci_seccomp_profile,
+    run_script_in_kernel_sandbox,
+)
 from modelseal.scanners.gguf_scanner import GgufStreamingScanner
 from modelseal.scanners.hf_code_template_scanner import HfBundleCodeAndTemplateScanner, scan_jinja_template
 from modelseal.scanners.keras_ml_scanners import KerasScanner, NumpyScanner, SkopsScanner, TfliteScanner
@@ -60,6 +66,9 @@ __all__ = [
     "BUILTIN_POLICIES",
     "DEFAULT_BEHAVIORAL_PROBES",
     "DEFAULT_CHUNK_SIZE",
+    "compile_seccomp_bpf",
+    "export_oci_seccomp_profile",
+    "run_script_in_kernel_sandbox",
     "AdmissionResult",
     "ArchiveInspectionReport",
     "ArchiveMemberInfo",
@@ -95,6 +104,7 @@ __all__ = [
     "PolicyGateEngine",
     "RuleException",
     "SafeTensorsAndLoRAScanner",
+    "SandboxExecutionResult",
     "ScanReport",
     "Severity",
     "ShardTopology",
